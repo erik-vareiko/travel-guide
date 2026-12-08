@@ -200,6 +200,8 @@ h2 { font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01
 .qchip.city { padding: 0 10px 0 12px; font-weight: 600; }
 .qchip.city svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 .qchip.city svg:last-child { width: 16px; height: 16px; color: var(--ink2); }
+.home-pin { width: 34px; height: 34px; border-radius: 50%; background: var(--acc); display: grid; place-items: center; border: 3px solid var(--s1); box-shadow: var(--shadow); }
+.home-pin svg { width: 16px; height: 16px; fill: var(--on-acc); stroke: none; }
 .routebar { display: flex; align-items: center; gap: 12px; background: var(--s1); box-shadow: var(--shadow); border-radius: 16px; padding: 10px 10px 10px 16px; }
 .routebar b { display: block; font-weight: 600; }
 .routebar span { font-size: 13px; color: var(--ink2); }
@@ -447,3 +449,11 @@ details.acc.md .warn { margin: 10px 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 @media (forced-colors: active) { .chip[aria-pressed=true], .qchip[aria-pressed=true] { outline: 2px solid CanvasText; } }
+
+/* Trip switcher at the top of «Ещё»: one segment per trip, the current one inked. */
+.trips { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 4px; padding: 4px; margin: 0 0 20px; border-radius: var(--r); background: var(--s2); }
+.trips a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 8px; border-radius: calc(var(--r) - 4px); color: var(--ink); text-decoration: none; }
+.trips a b { font-weight: 600; font-size: 16px; }
+.trips a small { color: var(--ink2); font-size: 12px; }
+.trips a[aria-current] { background: var(--s1); box-shadow: var(--shadow); }
+.trips a[aria-current] b { color: var(--acc); }

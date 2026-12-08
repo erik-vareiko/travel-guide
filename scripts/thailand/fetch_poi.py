@@ -1,10 +1,10 @@
 """Fetch convenience stores, currency exchanges, pharmacies and hospitals for the guide's
-cities from OpenStreetMap (Overpass API) and write compact layers to public/poi/.
+cities from OpenStreetMap (Overpass API) and write compact layers to public/poi/thailand/.
 
 Usage:
-    uv run scripts/fetch_poi.py                 # query Overpass
-    uv run scripts/fetch_poi.py overpass.json   # reuse a saved Overpass response
-Raw per-city responses are cached in scripts/.overpass/ (git-ignored); delete it to refresh.
+    uv run scripts/thailand/fetch_poi.py                 # query Overpass
+    uv run scripts/thailand/fetch_poi.py overpass.json   # reuse a saved Overpass response
+Raw per-city responses are cached in scripts/thailand/.overpass/ (git-ignored); delete it to refresh.
 """
 
 import json
@@ -41,7 +41,7 @@ ENDPOINTS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
 ]
-OUT = pathlib.Path(__file__).resolve().parent.parent / "public" / "poi"
+OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "poi" / "thailand"
 # Raw responses per city, so a flaky mirror only costs the cities still missing. Delete to refresh.
 CACHE = pathlib.Path(__file__).resolve().parent / ".overpass"
 

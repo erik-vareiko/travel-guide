@@ -1,10 +1,10 @@
 import type { CaptureResult, PostHog } from 'posthog-js';
 
 /**
- * PostHog project API key (public, write-only). Empty = analytics off, which is the default
- * for this guide: nothing leaves the phone.
+ * PostHog project API keys are public and write-only: they ship in frontend code and can only
+ * send events. Each trip passes its own key to initAnalytics; an empty key means analytics off.
  */
-const KEY = '';
+let KEY = '';
 const HOST = isLocalHost() ? `${location.origin}/__ph` : 'https://eu.i.posthog.com';
 function isLocalHost(): boolean { return ['localhost', '127.0.0.1'].includes(location.hostname); }
 /** Local dev never talks to PostHog: requests go to a dead path on the dev server, events are logged. */
@@ -26,8 +26,13 @@ function scrub(cr: CaptureResult): CaptureResult {
   return cr;
 }
 
-/** Elements with `ph-no-capture` (the hotel card) are blocked in recordings; inputs are masked. */
-export function initAnalytics(base: Record<string, unknown>): void {
+/**
+ * Must run after the Tokyo page has pulled its invite token out of the address bar, so the
+ * recorder never sees it. Elements with `ph-no-capture` (home box, taxi card, home marker,
+ * hotel card) are blocked in recordings; `.ph-mask` text (distances from home) and inputs are masked.
+ */
+export function initAnalytics(key: string, base: Record<string, unknown>): void {
+  KEY = key;
   if (!KEY || !('fetch' in window)) return;
   wanted = true;
   // Loaded as a separate chunk so the map is not delayed by the SDK.

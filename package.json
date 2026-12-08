@@ -1,5 +1,5 @@
 {
-  "name": "thailand-guide",
+  "name": "travel-guide",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "data": "node scripts/build-data.mjs"
+    "data": "node scripts/thailand/build-data.mjs",
+    "link": "node scripts/tokyo/make-link.mjs"
   },
   "dependencies": {
     "maplibre-gl": "^6.20.0",

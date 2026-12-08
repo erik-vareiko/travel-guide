@@ -1,15 +1,16 @@
-import './style.css';
+import '../shared/style.css';
 import placesJson from './data/places.json';
 import nightMd from './data/night.md?raw';
-import { CATS, CITIES, CITY_ORDER, GROUP_ORDER, GROUPS, P, PAY_LABEL, POI, POI_ORDER, PRICE_CHIPS, PRICE_LABEL, RATE, RATE_RUB, SPLIT, TRIP_DAYS, TRIP_START, type Group } from './content';
+import { CATS, CITIES, CITY_ORDER, GROUP_ORDER, GROUPS, P, PAY_LABEL, POI, POI_ORDER, PRICE_CHIPS, PRICE_LABEL, POI_DRAW, POI_GLYPH, POI_MINZOOM, RATE, RATE_RUB, SPLIT, TRIP_DAYS, TRIP_START, type Group } from './content';
 import { GUIDE } from './plan';
-import { status, localNow } from './hours';
+import { nowIn, status } from '../shared/hours';
 import { PHRASES, type Phrase } from './phrases';
-import { analyticsAvailable, debounced, initAnalytics, isOptedOut, setOptOut, setProps, track, whenReady } from './analytics';
-import { POI_GLYPH, POI_MINZOOM, TripMap, type Theme } from './map';
-import { mdSections } from './md';
+import { analyticsAvailable, debounced, initAnalytics, isOptedOut, setOptOut, setProps, track, whenReady } from '../shared/analytics';
+import { TripMap, type Theme } from '../shared/map';
+import { initSwitcher } from '../shared/trips';
+import { mdSections } from '../shared/md';
 import type { City, Place, PoiKind, PoiRow } from './types';
-import { $, copy, dist, esc, gmapsDir, gmapsSearch, km, plural, store, thb, toast, walkMin } from './util';
+import { $, copy, dist, esc, gmapsDir, gmapsSearch, km, plural, store, thb, toast, walkMin } from '../shared/util';
 
 const places = placesJson as Place[];
 const byName = new Map(places.map((p) => [p.name, p]));
@@ -54,7 +55,7 @@ const daysLeft = () => Math.min(TRIP_DAYS, Math.max(1, TRIP_DAYS - Math.max(0, d
 
 // ---------- theme ----------
 type ThemePref = 'system' | 'light' | 'dark';
-let themePref = store.get<ThemePref>('th-theme', 'system');
+let themePref = store.get<ThemePref>('tg-theme', 'system');
 const darkMq = matchMedia('(prefers-color-scheme: dark)');
 const effTheme = (): Theme => (themePref === 'dark' || (themePref === 'system' && darkMq.matches) ? 'dark' : 'light');
 function applyTheme(): void {
@@ -71,7 +72,7 @@ $('theme').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-theme]');
   if (!b) return;
   themePref = b.dataset.theme as ThemePref;
-  store.set('th-theme', themePref);
+  store.set('tg-theme', themePref);
   track('theme', { pref: themePref });
   applyTheme();
 });
@@ -83,7 +84,12 @@ const sheetBody = $('sheet-body');
 const sheetPx = () => (sheet.classList.contains('on') && innerWidth < 900 ? sheet.offsetHeight : 0);
 const COUNTRY = { c: [12.6, 100.6] as [number, number], z: 5.2 };
 
-const tm: TripMap = new TripMap($('map'), places, effTheme(), F.city ? CITIES[F.city] : COUNTRY, {
+const tm = new TripMap<Place, PoiKind>($('map'), places, effTheme(), {
+  start: F.city ? CITIES[F.city] : COUNTRY,
+  groups: GROUPS,
+  groupOf,
+  poi: { dir: 'thailand', kinds: POI_DRAW, minzoom: POI_MINZOOM, glyph: POI_GLYPH },
+}, {
   place: (id) => openPlace(id, false, 'map'),
   poi: (kind, row) => openPoi(kind, row, false, 'map'),
   empty: () => closeSheet(),
@@ -121,7 +127,7 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- filters ----------
-let now = localNow();
+let now = nowIn('Asia/Bangkok');
 const haystack = (p: Place) => `${p.name} ${p.th} ${p.area} ${p.desc} ${p.type} ${CATS[p.cat].label} ${GROUPS[groupOf(p)].label} ${CITIES[p.city].label}`.toLowerCase();
 /** 18+ places stay off the map and the list until their chip is on or they are searched for by name. */
 const adultOk = (p: Place) => p.cat !== 'adult' || F.groups.has('adult') || !!F.q;
@@ -328,7 +334,7 @@ const stBadge = (p: Place) => {
 const tagsHTML = (p: Place) => (p.pl ? `<div class="tags"><span>${PRICE_LABEL[p.pl]}</span></div>` : '');
 // Re-evaluate "open now" every minute.
 setInterval(() => {
-  now = localNow();
+  now = nowIn('Asia/Bangkok');
   if (F.open) syncFilters();
   else if ($('v-places').classList.contains('on')) renderList();
 }, 60_000);
@@ -849,7 +855,7 @@ $('offline-x').addEventListener('click', () => { offlineDismissed = true; syncOn
 
 // ---------- analytics (off unless a key is set in analytics.ts) ----------
 const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-initAnalytics({ standalone, trip_day: inTrip ? dayIdx + 1 : null, favs: favs.size, w: innerWidth, theme: effTheme() });
+initAnalytics('', { trip: 'thailand',  standalone, trip_day: inTrip ? dayIdx + 1 : null, favs: favs.size, w: innerWidth, theme: effTheme() });
 function renderStats(): void {
   $('statsbox').innerHTML = `<label class="switch"><span>Анонимная статистика<small>Помогает понять, какие функции полезны.</small></span><input type="checkbox" id="stats-on" ${isOptedOut() ? '' : 'checked'}></label>`;
 }
@@ -858,6 +864,7 @@ whenReady(renderStats);
 if (!analyticsAvailable()) $('statsbox').hidden = true;
 
 // ---------- boot ----------
+initSwitcher('thailand');
 syncFilters();
 renderPlan();
 renderCats();

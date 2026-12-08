@@ -5,7 +5,9 @@ export const $ = <T extends HTMLElement = HTMLElement>(id: string): T => documen
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 
-export const thb = (n: number): string => '฿' + Math.round(n).toLocaleString('en-US');
+const money = (sym: string) => (n: number): string => sym + Math.round(n).toLocaleString('en-US');
+export const yen = money('¥');
+export const thb = money('฿');
 
 export function km(a: LatLng, b: LatLng): number {
   const r = Math.PI / 180;

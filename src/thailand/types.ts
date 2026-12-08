@@ -1,3 +1,5 @@
+export type { LatLng, PoiRow } from '../shared/types';
+
 export type Cat = 'food' | 'sights' | 'beach' | 'market' | 'massage' | 'bars' | 'adult' | 'event' | 'trip';
 export type City = 'bkk' | 'pty' | 'hhq' | 'hkt' | 'phi' | 'kbv' | 'usm' | 'cnx';
 
@@ -31,11 +33,3 @@ export interface Place {
 }
 
 export type PoiKind = 'konbini' | 'exchange' | 'pharmacy' | 'hospital';
-
-/** [lng, lat, label, ...extra] as written by scripts/fetch_poi.py */
-export type PoiRow = [number, number, string, ...string[]];
-
-export interface LatLng {
-  lat: number;
-  lng: number;
-}

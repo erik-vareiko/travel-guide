@@ -1,4 +1,4 @@
-// Merges research/places-*.json into src/data/places.json and copies the practical info
+// Merges research/places-*.json into src/thailand/data/places.json and copies the practical info
 // and the night-life guide. Checks every place: fields, city bounds, opening-hours syntax.
 // Usage: npm run data
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // fileURLToPath decodes %20: the project path may contain spaces.
-const root = fileURLToPath(new URL('..', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const R = join(root, 'research');
-const D = join(root, 'src', 'data');
+const D = join(root, 'src', 'thailand', 'data');
 
 // south, west, north, east: generous city areas incl. islands and day trips nearby
 const BOUNDS = {

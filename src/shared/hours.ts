@@ -1,4 +1,4 @@
-import type { Place } from './types';
+import type { BasePlace } from './types';
 
 /** Minutes from the start of a weekday; an end past 1440 runs into the next day. */
 type Span = [number, number];
@@ -46,9 +46,11 @@ export function parse(oh: string): Week | null {
   return week;
 }
 
-/** "Now" in Thailand, whatever the phone's time zone is. */
-export function localNow(at = new Date()): { day: number; min: number; date: string } {
-  const f = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Bangkok', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit' });
+export interface Now { day: number; min: number; date: string }
+
+/** "Now" at the destination (IANA zone such as Asia/Tokyo), whatever the phone's time zone is. */
+export function nowIn(timeZone: string, at = new Date()): Now {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit' });
   const parts = Object.fromEntries(f.formatToParts(at).map((p) => [p.type, p.value]));
   return { day: DAY.indexOf(parts.weekday.slice(0, 2)), min: (+parts.hour % 24) * 60 + +parts.minute, date: `${parts.year}-${parts.month}-${parts.day}` };
 }
@@ -65,7 +67,7 @@ export interface Status {
   text: string;
 }
 
-export function status(p: Place, now = localNow()): Status | null {
+export function status(p: BasePlace, now: Now): Status | null {
   if (!p.oh) return null;
   if (p.d0 && now.date < p.d0) return { open: false, soon: false, text: `Начнётся ${+p.d0.slice(8)} ${MONTH_RU[+p.d0.slice(5, 7) - 1]}` };
   if (p.d1 && now.date > p.d1) return { open: false, soon: false, text: 'Уже закончилось' };

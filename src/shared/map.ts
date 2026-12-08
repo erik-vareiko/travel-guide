@@ -2,8 +2,7 @@ import * as maplibregl from 'maplibre-gl';
 import type { ExpressionSpecification, GeoJSONSource, MapGeoJSONFeature } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { CATS, GROUPS, type Group } from './content';
-import type { LatLng, Place, PoiKind, PoiRow } from './types';
+import type { BasePlace, GroupStyle, LatLng, PoiGlyph, PoiRow } from './types';
 import { km } from './util';
 
 // Vite pre-bundles MapLibre away from its worker file, so point at the emitted asset explicitly.
@@ -31,22 +30,18 @@ const PAL = {
 
 const FONT = ['Noto Sans Regular'];
 const NAME: ExpressionSpecification = ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']];
-/** Draw order, densest first. */
-const POI_KINDS: PoiKind[] = ['konbini', 'pharmacy', 'exchange', 'hospital'];
-/** Zoom from which each layer is drawn: hospitals matter from far away, shops only up close. */
-const POI_MINZOOM: Record<PoiKind, number> = { konbini: 14, pharmacy: 13.5, exchange: 12.5, hospital: 10.5 };
+/** Everything trip-specific the map needs. */
+export interface MapConfig<P extends BasePlace, K extends string> {
+  start: { c: [number, number]; z: number };
+  groups: Record<string, GroupStyle>;
+  groupOf(p: P): string;
+  /** Utility layers in draw order, densest first; files live in public/poi/<dir>/<kind>.json. */
+  poi: { dir: string; kinds: readonly K[]; minzoom: Record<K, number>; glyph: Record<K, PoiGlyph> };
+}
 
-/** Glyphs for utility icons, on a 24-unit grid; text glyphs are drawn as text. */
-export const POI_GLYPH: Record<PoiKind, { text?: string; path?: string }> = {
-  konbini: { text: '24' },
-  exchange: { text: '฿' },
-  pharmacy: { path: 'M8.5 15.5 15.5 8.5a3.5 3.5 0 0 0-5-5l-7 7a3.5 3.5 0 0 0 5 5zM7 7l5 5' },
-  hospital: { path: 'M12 5v14M5 12h14' },
-};
-
-export interface MapEvents {
+export interface MapEvents<K extends string> {
   place(id: number): void;
-  poi(kind: PoiKind, row: PoiRow): void;
+  poi(kind: K, row: PoiRow): void;
   empty(): void;
   located(pos: LatLng | null, denied: boolean): void;
 }
@@ -57,14 +52,13 @@ const pt = (lng: number, lat: number, props: Record<string, unknown> = {}): GeoJ
   type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: props,
 });
 
-export { POI_MINZOOM };
-
-export class TripMap {
+export class TripMap<P extends BasePlace = BasePlace, K extends string = string> {
   readonly map: maplibregl.Map;
   me: LatLng | null = null;
   private readonly geo: maplibregl.GeolocateControl;
-  private readonly poiRows: Partial<Record<PoiKind, PoiRow[]>> = {};
-  private readonly poiOn = new Set<PoiKind>();
+  private readonly poiRows: Partial<Record<K, PoiRow[]>> = {};
+  private readonly poiOn = new Set<K>();
+  private homeMarker: maplibregl.Marker | null = null;
   private ready: Promise<void>;
   private styled = false;
   private theme: Theme;
@@ -74,7 +68,8 @@ export class TripMap {
   private selId: number | null = null;
   private poiSel: PoiRow | null = null;
 
-  constructor(el: HTMLElement, private readonly places: Place[], theme: Theme, start: { c: [number, number]; z: number }, private readonly ev: MapEvents) {
+  constructor(el: HTMLElement, private readonly places: P[], theme: Theme, private readonly cfg: MapConfig<P, K>, private readonly ev: MapEvents<K>) {
+    const start = cfg.start;
     this.theme = theme;
     this.map = new maplibregl.Map({
       container: el,
@@ -111,7 +106,7 @@ export class TripMap {
   }
 
   private hitLayers(): string[] {
-    return ['rt-num', 'pl', ...POI_KINDS.map((k) => `poi-${k}`)].filter((l) => this.map.getLayer(l));
+    return ['rt-num', 'pl', ...this.cfg.poi.kinds.map((k) => `poi-${k}`)].filter((l) => this.map.getLayer(l));
   }
 
   /** Swap the basemap for the other theme; our layers are rebuilt on `style.load`. */
@@ -135,9 +130,9 @@ export class TripMap {
 
     m.addSource('places', {
       type: 'geojson',
-      data: fc(this.places.filter((p) => p.lat).map((p) => pt(p.lng, p.lat, { id: p.id, g: CATS[p.cat].g, name: p.name }))),
+      data: fc(this.places.filter((p) => p.lat).map((p) => pt(p.lng, p.lat, { id: p.id, g: this.cfg.groupOf(p), name: p.name }))),
     });
-    const groupColor = ['match', ['get', 'g'], ...Object.entries(GROUPS).flatMap(([k, v]) => [k, v[this.theme]]), '#888'] as unknown as ExpressionSpecification;
+    const groupColor = ['match', ['get', 'g'], ...Object.entries(this.cfg.groups).flatMap(([k, v]) => [k, v[this.theme]]), '#888'] as unknown as ExpressionSpecification;
     m.addLayer({ id: 'pl-sel', type: 'circle', source: 'places', filter: ['==', ['get', 'id'], -1],
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 12, 15, 22], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': P.acc, 'circle-stroke-width': 3 } });
     m.addLayer({ id: 'pl', type: 'symbol', source: 'places',
@@ -204,7 +199,7 @@ export class TripMap {
       }
       if (l.id === 'ne2_shaded') m.setLayoutProperty(l.id, 'visibility', 'none');
     }
-    // BTS, MRT and train stations are how Bangkok is navigated: show them clearly.
+    // Train and metro stations are how both Tokyo and Bangkok are navigated: show them clearly.
     const station: maplibregl.FilterSpecification = ['==', ['get', 'class'], 'railway'];
     m.addLayer({ id: 'st-dot', type: 'circle', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 13, filter: station,
       paint: { 'circle-radius': 3.5, 'circle-color': P.stationDot, 'circle-stroke-color': P.halo, 'circle-stroke-width': 1.5 } });
@@ -235,7 +230,7 @@ export class TripMap {
       c.restore();
     };
     // Category pins: 32 px circle, ring in the page colour, white/ink glyph.
-    for (const [g, v] of Object.entries(GROUPS) as [Group, (typeof GROUPS)[Group]][]) {
+    for (const [g, v] of Object.entries(this.cfg.groups)) {
       const s = 34;
       const c = canvas(s);
       c.beginPath();
@@ -251,7 +246,7 @@ export class TripMap {
       this.map.addImage(`g-${g}`, c.getImageData(0, 0, s * ratio, s * ratio), { pixelRatio: ratio });
     }
     // Utility icons: neutral rounded squares, the icon carries the meaning.
-    for (const kind of POI_KINDS) {
+    for (const kind of this.cfg.poi.kinds) {
       const s = 26;
       const c = canvas(s);
       c.fillStyle = P.ring;
@@ -262,7 +257,7 @@ export class TripMap {
       c.beginPath();
       c.roundRect(2, 2, s - 4, s - 4, 7);
       c.fill();
-      const gl = POI_GLYPH[kind];
+      const gl = this.cfg.poi.glyph[kind];
       c.fillStyle = c.strokeStyle = P.utilGlyph;
       if (gl.text) {
         c.font = `700 ${gl.text.length > 1 ? 10 : 13}px Inter, system-ui, sans-serif`;
@@ -295,7 +290,7 @@ export class TripMap {
     const id = f.layer.id;
     if (id === 'pl' || id === 'rt-num') this.ev.place(f.properties.id as number);
     else {
-      const kind = id.slice(4) as PoiKind;
+      const kind = id.slice(4) as K;
       this.ev.poi(kind, JSON.parse(f.properties.row as string) as PoiRow);
     }
   }
@@ -345,7 +340,7 @@ export class TripMap {
     const ps = ids.map((i) => this.places[i]);
     src.setData(fc([
       { type: 'Feature', geometry: { type: 'LineString', coordinates: ps.map((p) => [p.lng, p.lat]) }, properties: {} },
-      ...ps.map((p, i) => pt(p.lng, p.lat, { id: p.id, g: CATS[p.cat].g, n: i + 1 })),
+      ...ps.map((p, i) => pt(p.lng, p.lat, { id: p.id, g: this.cfg.groupOf(p), n: i + 1 })),
     ]));
     this.map.setPaintProperty('pl', 'icon-opacity', 0.2);
     if (!fit) return;
@@ -362,26 +357,38 @@ export class TripMap {
     this.map.fitBounds(b, { padding: { top: 150, bottom: 110, left: 40, right: 80 }, maxZoom: 15.5, duration: 700 });
   }
 
+  /** Optional home pin (Tokyo invite link); hidden from session recordings. */
+  setHome(home: LatLng | null): void {
+    this.homeMarker?.remove();
+    this.homeMarker = null;
+    if (!home) return;
+    const el = document.createElement('div');
+    el.className = 'home-pin ph-no-capture';
+    el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20H4z"/></svg>';
+    el.title = 'Дом';
+    this.homeMarker = new maplibregl.Marker({ element: el }).setLngLat([home.lng, home.lat]).addTo(this.map);
+  }
+
   /** Jump to a city overview. */
   view(c: [number, number], z: number): void {
     this.map.flyTo({ center: [c[1], c[0]], zoom: z, duration: 900, essential: true });
   }
 
   // ---------- POI layers ----------
-  async rows(kind: PoiKind): Promise<PoiRow[]> {
+  async rows(kind: K): Promise<PoiRow[]> {
     if (!this.poiRows[kind]) {
-      const res = await fetch(`${import.meta.env.BASE_URL}poi/${kind}.json`);
+      const res = await fetch(`${import.meta.env.BASE_URL}poi/${this.cfg.poi.dir}/${kind}.json`);
       if (!res.ok) throw new Error(`poi ${kind}: ${res.status}`);
       this.poiRows[kind] = (await res.json()) as PoiRow[];
     }
     return this.poiRows[kind]!;
   }
 
-  isPoiOn(kind: PoiKind): boolean {
+  isPoiOn(kind: K): boolean {
     return this.poiOn.has(kind);
   }
 
-  async togglePoi(kind: PoiKind, on: boolean): Promise<void> {
+  async togglePoi(kind: K, on: boolean): Promise<void> {
     if (on) this.poiOn.add(kind); else this.poiOn.delete(kind);
     await this.ready;
     const m = this.map;
@@ -392,14 +399,15 @@ export class TripMap {
       if (!this.styled || m.getSource(id)) return; // the style was swapped (or the toggle repeated) while loading
       m.addSource(id, { type: 'geojson', data: fc(rows.map((r) => pt(r[0], r[1], { row: JSON.stringify(r) }))) });
       // Smaller kinds above denser ones; all below our places.
-      const before = POI_KINDS.slice(POI_KINDS.indexOf(kind) + 1).map((k) => `poi-${k}`).find((l) => m.getLayer(l)) ?? 'pl-sel';
-      m.addLayer({ id, type: 'symbol', source: id, minzoom: POI_MINZOOM[kind],
+      const kinds = this.cfg.poi.kinds;
+      const before = kinds.slice(kinds.indexOf(kind) + 1).map((k) => `poi-${k}`).find((l) => m.getLayer(l)) ?? 'pl-sel';
+      m.addLayer({ id, type: 'symbol', source: id, minzoom: this.cfg.poi.minzoom[kind],
         layout: { 'icon-image': `ic-${kind}`, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10.5, 0.6, 16, 1], 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true], 'icon-padding': 1 } }, before);
     }
     m.setLayoutProperty(id, 'visibility', this.poiOn.has(kind) ? 'visible' : 'none');
   }
 
-  async nearest(kind: PoiKind, from: LatLng, n = 5): Promise<{ row: PoiRow; d: number }[]> {
+  async nearest(kind: K, from: LatLng, n = 5): Promise<{ row: PoiRow; d: number }[]> {
     const rows = await this.rows(kind);
     return rows
       .map((row) => ({ row, d: km(from, { lat: row[1], lng: row[0] }) }))
@@ -407,7 +415,7 @@ export class TripMap {
       .slice(0, n);
   }
 
-  async focusPoi(kind: PoiKind, row: PoiRow, sheetPx = 0): Promise<void> {
+  async focusPoi(kind: K, row: PoiRow, sheetPx = 0): Promise<void> {
     await this.togglePoi(kind, true);
     this.poiSel = row;
     this.selId = null;

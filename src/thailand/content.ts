@@ -1,4 +1,5 @@
 import type { Cat, City, PoiKind } from './types';
+import type { PoiGlyph } from '../shared/types';
 import practical from './data/practical.json';
 
 export const P = practical as unknown as {
@@ -77,3 +78,14 @@ export const SPLIT: [string, Cat, number][] = [
   ['Бары и ночь', 'bars', 0.14],
   ['Запас', 'event', 0.08],
 ];
+
+/** Map icons for the utility layers, in draw order (densest first), and the zoom they appear from:
+ *  hospitals matter from far away, shops only up close. */
+export const POI_GLYPH: Record<PoiKind, PoiGlyph> = {
+  konbini: { text: '24' },
+  exchange: { text: '฿' },
+  pharmacy: { path: 'M8.5 15.5 15.5 8.5a3.5 3.5 0 0 0-5-5l-7 7a3.5 3.5 0 0 0 5 5zM7 7l5 5' },
+  hospital: { path: 'M12 5v14M5 12h14' },
+};
+export const POI_DRAW: PoiKind[] = ['konbini', 'pharmacy', 'exchange', 'hospital'];
+export const POI_MINZOOM: Record<PoiKind, number> = { konbini: 14, pharmacy: 13.5, exchange: 12.5, hospital: 10.5 };

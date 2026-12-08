@@ -2,4 +2,6 @@ node_modules/
 dist/
 .DS_Store
 .claude/
-scripts/.overpass/
+scripts/*/.overpass/
+# Private: home address for the Tokyo invite link (npm run link)
+home.local.json
